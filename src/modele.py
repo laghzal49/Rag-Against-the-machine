@@ -75,3 +75,64 @@ class RagDataset(StrictModel):
     rag_questions: list[AnsweredQuestion | UnansweredQuestion]
 
 
+class MinimalSearchResults(StrictModel):
+    """Hold ranked sources retrieved for one question.
+
+    Sources are ordered from highest to lowest relevance.
+    The question ID must be copied from the input question.
+    """
+
+    question_id: str
+    question: str
+    retrieved_sources: list[MinimalSource]
+
+
+class MinimalAnswer(MinimalSearchResults):
+    """Hold retrieval results together with a generated answer."""
+
+    answer: str
+
+
+class StudentSearchResults(StrictModel):
+    """Hold retrieval results for a collection of questions.
+
+    k is the requested number of sources per question.
+    A result may contain fewer than k sources.
+    """
+
+    search_results: list[MinimalSearchResults]
+    k: int = Field(ge=0)
+
+
+class StudentSearchResultsAndAnswer(StrictModel):
+    """Hold generated answers for a collection of questions."""
+
+    search_results: list[MinimalAnswer]
+    k: int = Field(ge=0)
+
+
+class Chunk(BaseModel):
+    """Represent a source passage and its searchable text."""
+
+    file_path: str
+    first_character_index: int = Field(ge=0)
+    last_character_index: int = Field(ge=0)
+    text: str
+
+    @model_validator(mode="after")
+    def validate_text_length(self) -> Self:
+        """Ensure text length matches the recorded character range.
+
+        Returns:
+            The validated chunk instance.
+
+        Raises:
+            ValueError: If text length differs from the recorded span.
+        """
+
+        span_length = self.last_character_index - self.first_character_index
+
+        if len(self.text) != span_length:
+            raise ValueError("Text length must match the source range length")
+
+        return self
