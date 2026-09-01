@@ -73,3 +73,21 @@ def save_json(
 ) -> None:
     """Save validated results under the input filename in an output folder.
 
+    Args:
+        save_directory: Destination directory, created if necessary.
+        output: Validated search results, optionally including answers.
+        input_path: Input path whose basename determines the output name.
+
+    Raises:
+        OSError: If the destination cannot be created or written.
+    """
+    save = output.model_dump_json(indent=2)
+    save_dir = Path(save_directory)
+    output_path = save_dir / Path(input_path).name
+    try:
+        save_dir.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(save, encoding="utf-8")
+    except OSError as error:
+        raise OSError(
+            f"Cannot save JSON results to {output_path}: {error}"
+        ) from error
