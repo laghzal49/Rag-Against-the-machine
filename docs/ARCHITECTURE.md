@@ -33,3 +33,23 @@ The generation service can consume source spans from a previous search run;
 it checks file membership, hash, and bounds before using them.
 
 ## Persistence
+
+`index.json` stores the schema/tokenizer versions, corpus prefix, chunk settings,
+file hashes, exact chunks, token lengths, and postings. Flattening the ordered
+file mapping reconstructs chunk IDs. BM25 statistics derive from this index.
+Use a fresh index when changing tokenizer behavior, and bump its version.
+
+A temporary sibling file is fully written before `os.replace`. If indexing finds
+no usable chunks it fails before replacing an existing index. Unreadable or
+non-UTF-8 source files are skipped with a visible warning and a report count.
+The index contains source text, so it should stay out of Git just like the corpus.
+
+Semantic vectors are a NumPy file loaded with `allow_pickle=False`. Metadata
+contains the exact index hash and encoder name. Lexical/vector state mismatches
+are rejected. Indexing is a single-writer operation; do not run two indexing jobs
+against the same output directory simultaneously. Restart long-running services
+after rebuilding their index: they deliberately keep an in-memory snapshot.
+
+## Complexity and tradeoffs
+
+For B input characters and T token occurrences, scanning/chunking/tokenization
