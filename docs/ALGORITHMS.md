@@ -28,3 +28,33 @@ multiply its weight in this implementation. IDF uses `log1p` for stable arithmet
 
 An inverted index for this example is `{'cache': [(0, 2), (1, 1)]}`. It stores
 frequency, not a TF-IDF/BM25 score, because final normalization depends on corpus
+statistics and chosen k1/b.
+
+## Character spans
+
+For `"AéB"`, the valid character positions are 0, 1 and 2. `text[1:2]` returns
+`"é"`. Its UTF-8 encoding occupies two bytes, but the character span width is one.
+The evaluator expects source locations, so the file text cannot be normalized
+or reconstructed from tokens. Original raw bytes are decoded once as UTF-8.
+
+Every indexed chunk obeys:
+
+```text
+0 <= start < end <= length(original)
+end - start <= configured_limit <= 2000
+chunk.text == original[start:end]
+```
+
+Whitespace-only windows are skipped. Long unbroken lines are hard-split when
+no suitable newline exists. This is necessary to enforce the absolute limit.
+
+## Recall@k and interval IoU
+
+Consider a reference source `[100,200)` and a retrieved source `[150,250)` in
+the same file. Intersection is 50; union is 150; IoU is 1/3. It counts as a match
+because 1/3 exceeds 0.05. A source in another file counts as zero regardless of
+identical text. A `[200,300)` span merely touches the reference and does not match.
+
+For one question with M expected sources:
+
+```text

@@ -73,3 +73,83 @@ class Bm25:
         new = []
         for token in tokens:
             if token in STOP_WORD:
+                continue
+            new.append(token)
+        return new
+
+    @property
+    def index_data(self) -> dict[str, Any]:
+        """Return the state needed to restore retrieval without rebuilding.
+
+        Returns:
+            Chunk, posting, length, and scoring parameter dictionary.
+        """
+        return {
+            "chunks": self.chunks,
+            "inverted": self.inverted,
+            "doc_len": self.doc_len,
+            "avgdl": self.avgdl,
+            "k1": self.k1,
+            "b": self.b,
+            "N": self.N,
+        }
+
+    def save_index(self, path: str) -> None:
+        """Save a local pickle directly, creating parent directories.
+
+        Args:
+            path: Destination index file.
+
+        Raises:
+            OSError: If the destination directory or index cannot be written.
+        """
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with open(target, "wb") as f:
+            pickle.dump(self.index_data, f)
+
+    def build_inverted_index(self) -> dict[str, dict[int, int]]:
+        """Map each term to its frequency in each containing chunk.
+
+        Returns:
+            Term-to-postings mapping with document IDs and frequencies.
+        """
+        invert: defaultdict[str, dict[int, int]] = defaultdict(dict)
+        for doc_id, doc in enumerate(
+            tqdm(self.corpus, desc="Building index", unit="chunk")
+        ):
+            frequencies = Counter(doc)
+            for word, f in frequencies.items():
+                invert[word][doc_id] = f
+
+        return invert
+
+    def idf(self, term: str) -> float:
+        """Compute smoothed inverse document frequency for a term.
+
+        Args:
+            term: An analyzed query token.
+
+        Returns:
+            Smoothed inverse document frequency.
+        """
+        df = len(self.inverted.get(term, {}))
+        return math.log(1 + ((self.N - df + 0.5) / (df + 0.5)))
+
+    def score(self, terms: list[str]) -> dict[int, float]:
+        """Score matching chunks.
+
+        Args:
+            terms: Tokenized query terms.
+
+        Returns:
+            Scores keyed by chunk ID.
+        """
+        scores: dict[int, float] = defaultdict(float)
+        for term in terms:
+            idf = self.idf(term)
+            inverted = self.inverted.get(term, {})
+            for doc_id, frequency in inverted.items():
+                normalization = self.k1 * (
+                    1 - self.b + self.b * self.doc_len[doc_id] / self.avgdl
+                )
