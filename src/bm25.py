@@ -153,3 +153,63 @@ class Bm25:
                 normalization = self.k1 * (
                     1 - self.b + self.b * self.doc_len[doc_id] / self.avgdl
                 )
+                scores[doc_id] += (
+                    (frequency * (self.k1 + 1)) / (frequency + normalization)
+                ) * idf
+        return scores
+
+    def search(self, query: str, top_k: int) -> list[MinimalSource]:
+        """Return at most top_k spans, ranked by descending BM25 score.
+
+        Args:
+            query: Text to search for.
+            top_k: Maximum number of results, including zero.
+
+        Returns:
+            Source spans ordered by descending relevance.
+
+        Raises:
+            ValueError: If top_k is a boolean, non-integer, or negative.
+        """
+        validate_k(top_k)
+        if top_k == 0:
+            return []
+        terms = self.tokenize(query)
+        scores = self.score(terms)
+        ranked = sorted(
+            scores.items(), key=lambda score: score[1], reverse=True
+        )[:top_k]
+        sources: list[MinimalSource] = []
+        for i, _ in ranked:
+            chunk = self.chunks[i]
+            sources.append(
+                MinimalSource(
+                    file_path=chunk.file_path,
+                    first_character_index=chunk.first_character_index,
+                    last_character_index=chunk.last_character_index,
+                )
+            )
+        return sources
+
+    @classmethod
+    def load_index(cls, path: str) -> "Bm25":
+        """Restore a trusted local pickle; never load untrusted indexes.
+
+        Args:
+            path: Index file previously written by this implementation.
+
+        Returns:
+            Restored BM25 search engine.
+
+        Raises:
+            OSError: If the index cannot be read.
+            ValueError: If unpickling fails or required state keys are missing.
+        """
+        try:
+            with open(path, "rb") as f:
+                info = pickle.load(f)
+        except OSError as error:
+            raise OSError(f"Cannot read index {path}: {error}") from error
+        except (
+            pickle.UnpicklingError,
+            ImportError,
