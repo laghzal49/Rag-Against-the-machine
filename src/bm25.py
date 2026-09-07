@@ -213,3 +213,18 @@ class Bm25:
         except (
             pickle.UnpicklingError,
             ImportError,
+            AttributeError,
+            ValueError,
+        ) as error:
+            raise ValueError(
+                f"Cannot load index {path}: corrupt or incompatible file. "
+                "Run `index` to rebuild it."
+            ) from error
+        required = {"chunks", "N", "avgdl", "inverted", "doc_len", "k1", "b"}
+        if not isinstance(info, dict) or not required.issubset(info):
+            raise ValueError(
+                f"Invalid index structure in {path}. "
+                "Run `index` to rebuild it."
+            )
+        obj = cls.__new__(cls)
+        obj.chunks = info["chunks"]
