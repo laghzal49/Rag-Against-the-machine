@@ -228,3 +228,10 @@ class Bm25:
             )
         obj = cls.__new__(cls)
         obj.chunks = info["chunks"]
+        obj.N = info["N"]
+        obj.avgdl = info["avgdl"]
+        obj.inverted = info["inverted"]
+        obj.doc_len = info["doc_len"]
+        obj.k1 = info["k1"]
+        obj.b = info["b"]
+        return obj
