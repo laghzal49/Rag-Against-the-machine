@@ -58,3 +58,28 @@ identical text. A `[200,300)` span merely touches the reference and does not mat
 For one question with M expected sources:
 
 ```text
+question recall@k = number of expected sources matched by top-k / M
+```
+
+Then average these recalls across scored questions. This is macro averaging.
+One retrieved span may overlap multiple expected spans; each expected span is
+checked independently. Duplicate retrieved spans never give extra credit for
+the same expected span. A missing question result contributes zero.
+
+The subject's low IoU threshold makes exact reference boundary matching
+unnecessary, but extremely tiny evidence can fail overlap relative to a large
+reference. This is another reason to measure chunk size rather than assume
+smaller is always better.
+
+## Token budgeting
+
+Characters are not model tokens. A 2000-character snippet can tokenize very
+differently depending on language, punctuation and code identifiers. The model
+budget must include the system prompt, question, source labels, chat delimiters,
+and generated continuation.
+
+For a configured 8192-token context and 384 new tokens:
+
+```text
+full encoded prompt length <= 8192 - 384 = 7808
+```

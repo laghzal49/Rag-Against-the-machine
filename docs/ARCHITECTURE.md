@@ -53,3 +53,18 @@ after rebuilding their index: they deliberately keep an in-memory snapshot.
 ## Complexity and tradeoffs
 
 For B input characters and T token occurrences, scanning/chunking/tokenization
+are approximately O(B+T). AST parsing adds per-Python-file work. Fingerprinting
+still reads unchanged files, even in incremental mode. Postings are rebuilt.
+JSON repeats source text and has object overhead; readability is preferred over
+a binary database here. Measure memory and startup on the official corpus.
+
+BM25 visits the postings for each distinct query term. Selecting the best k
+uses a heap, rather than sorting every scored document. Very common terms can
+still touch many chunks. Cache hits bypass scoring. Semantic exact search uses
+O(Nd) per query for N vectors of dimension d; it is not an approximate-nearest-
+neighbor system.
+
+## Generation policy
+
+The question and system instructions must fit before evidence is considered.
+Each candidate passage is added only if the whole chat-templated prompt plus
