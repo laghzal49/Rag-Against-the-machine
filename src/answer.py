@@ -43,3 +43,58 @@ class Answer:
 
         messages = [
             {
+                "role": "system",
+                "content": (
+                    "Answer concisely using only the provided context. "
+                    "If evidence is insufficient, state so."
+                ),
+            },
+            {
+                "role": "user",
+                "content": (
+                    f"Context:\n{context}\n\nQuestion: {question.question}"
+                ),
+            },
+        ]
+        text = self.pipe.tokenizer.apply_chat_template(
+            messages,
+            tokenize=False,
+            add_generation_prompt=True,
+            enable_thinking=False,
+        )
+        out = self.pipe(text, max_new_tokens=150, return_full_text=False)
+        return str(out[0]["generated_text"]).strip()
+
+    def context(
+        self, question: UnansweredQuestion, k: int, re: Retrieval
+    ) -> str:
+        """Retrieve sources and format their exact passages as context.
+
+        Args:
+            question: Question used for source retrieval.
+            k: Maximum number of sources.
+            re: Retrieval service backed by a loaded index.
+
+        Returns:
+            Numbered source passages, or an empty string if none match.
+        """
+        result = re.one_question(question, k=k)
+        return self.context_from_sources(result.retrieved_sources)
+
+    def generate_dataset(
+        self, results: StudentSearchResults
+    ) -> StudentSearchResultsAndAnswer:
+        """Answer each search result while preserving IDs and sources.
+
+        Args:
+            results: Previously retrieved questions and ranked sources.
+
+        Returns:
+            Dataset of generated answers with the original search limit.
+        """
+        anwers: list[MinimalAnswer] = []
+        for question in tqdm(results.search_results):
+            qt = UnansweredQuestion(
+                question_id=question.question_id, question=question.question
+            )
+            contx = self.context_from_sources(question.retrieved_sources)
