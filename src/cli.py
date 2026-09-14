@@ -1,0 +1,125 @@
+"""Expose indexing, retrieval, generation, and evaluation through Fire."""
+
+from .modele import RagDataset
+from .indexer import Indexer
+from .bm25 import Bm25, validate_k
+from pathlib import Path
+from .answer import Answer
+from .retrieval import Retrieval
+from .modele import (
+    UnansweredQuestion,
+    StudentSearchResults,
+)
+from .eval import evaluate_dataset
+from .file_reader import read_json_file, save_json
+
+
+class Cli:
+    """Provide the six command-line operations for the RAG pipeline."""
+
+    def search(
+        self,
+        query: str,
+        k: int = 5,
+        index_path: str = "data/processed/index.pkl",
+    ) -> None:
+        """Print the highest-ranked source spans for a query.
+
+        Args:
+            query: Natural-language search query.
+            k: Maximum number of sources to return.
+            index_path: Path to a trusted local BM25 index.
+            output_path: Destination JSON file.
+
+        Raises:
+            FileNotFoundError: If the index does not exist.
+            ValueError: If k is not a nonnegative integer or the index
+                cannot be restored.
+        """
+        validate_k(k)
+        index = Path(index_path)
+        if not index.exists():
+            raise FileNotFoundError(
+                f"Index not found: {index}. Run `index` first."
+            )
+        bm25 = Bm25.load_index(str(index_path))
+        result = Retrieval(bm25).one_question(
+            UnansweredQuestion(question=str(query)), k
+        )
+        output = StudentSearchResults(search_results=[result], k=k)
+        print(output.model_dump_json(indent=2))
+
+    def index(
+        self,
+        max_chunk_size: int = 2000,
+        index_path: str = "data/processed/index.pkl",
+        data_path: str = "data/raw/",
+    ) -> None:
+        """Rebuild and save an index from the requested corpus.
+
+        Args:
+            max_chunk_size: Maximum characters per chunk, from 1 to 2000.
+            index_path: Destination for the persisted index.
+            data_path: Source file or directory to index.
+
+        Raises:
+            ValueError: If the source path or chunk size is invalid.
+            OSError: If the index cannot be saved.
+        """
+        indexer = Indexer(max_size_chunks=max_chunk_size, path=data_path)
+        indexer.save(str(index_path))
+        print(f"index saved under {index_path}")
+
+    def answer(
+        self,
+        question: str,
+        k: int = 5,
+        index_path: str = "data/processed/index.pkl",
+    ) -> None:
+        """Retrieve evidence and print a locally generated answer.
+
+        Args:
+            question: Question to answer from retrieved evidence.
+            k: Maximum number of evidence sources.
+            index_path: Path to a trusted local BM25 index.
+            output_path: Destination JSON file.
+
+        Raises:
+            FileNotFoundError: If the index does not exist.
+            ValueError: If k, source spans, or token budget are invalid.
+        """
+        validate_k(k)
+        index = Path(index_path)
+        if not index.exists():
+            raise FileNotFoundError(
+                f"Index not found: {index}. Run `index` first."
+            )
+        bm25 = Bm25.load_index(str(index_path))
+        result = Retrieval(bm25).one_question(
+            UnansweredQuestion(question=str(question)), k
+        )
+        output = Answer().generate_dataset(
+            StudentSearchResults(search_results=[result], k=k)
+        )
+        print(output.model_dump_json(indent=2))
+
+    def search_dataset(
+        self,
+        dataset_path: str,
+        save_directory: str,
+        k: int = 5,
+        index_path: str = "data/processed/index.pkl",
+    ) -> None:
+        """Save ranked sources for every question, preserving input IDs.
+
+        Args:
+            dataset_path: Input question dataset JSON file.
+            save_directory: Output directory; keeps the input basename.
+            k: Maximum sources per question.
+            index_path: Path to a trusted local BM25 index.
+
+        Raises:
+            FileNotFoundError: If an input file does not exist.
+            ValueError: If the dataset, index, or k is invalid, or question
+                IDs are duplicated.
+            OSError: If input files cannot be read or results cannot be saved.
