@@ -123,3 +123,38 @@ class Cli:
             ValueError: If the dataset, index, or k is invalid, or question
                 IDs are duplicated.
             OSError: If input files cannot be read or results cannot be saved.
+        """
+        validate_k(k)
+        index = Path(index_path)
+        if not index.exists():
+            raise FileNotFoundError(
+                f"Index not found: {index}. Run `index` first."
+            )
+        bm25 = Bm25.load_index(str(index_path))
+        re = Retrieval(bm25)
+        data = read_json_file(dataset_path, RagDataset)
+        ids = [question.question_id for question in data.rag_questions]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Duplicate question IDs in input dataset")
+        output = re.multiple_question(data_set=data, k=k)
+        save_json(save_directory, output, dataset_path)
+
+    def answer_dataset(
+        self,
+        student_search_results_path: str,
+        save_directory: str,
+    ) -> None:
+        """Generate and save answers from previously retrieved sources.
+
+        Args:
+            student_search_results_path: Validated retrieval results JSON.
+            save_directory: Output directory; keeps the input basename.
+
+        Raises:
+            ValueError: If input data, source spans, or budget are invalid.
+            OSError: If source files or output cannot be accessed.
+        """
+        search = read_json_file(
+            student_search_results_path, StudentSearchResults
+        )
+        answer = Answer()
