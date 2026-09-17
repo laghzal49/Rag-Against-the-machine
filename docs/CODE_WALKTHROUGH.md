@@ -58,3 +58,63 @@ Nested methods are included. Invalid syntax falls back to the full-file region.
 The labels provide nearby declaration names for ranking only.
 
 `_text_sections()` walks lines while tracking backtick/tilde fences. A heading
+outside a fence starts a new section and gives it a label. A `#` inside a fenced
+Python block is not a Markdown heading. Plain text without headings becomes one
+region, later split into windows.
+
+`chunk_file()` validates settings, selects a strategy based on `.py`, and runs
+`_windows()` for each adjacent boundary pair. Binary search finds the preceding
+label. It constructs each `Chunk` from the exact original slice; Pydantic checks
+its width immediately. Metadata labels are a ranking heuristic, not an AST scope
+resolver: after nested declarations they may refer to the most recent symbol.
+
+## `lexical.py`: tokenizer, inverted index, BM25
+
+`tokenize()` extracts ASCII alphanumeric/underscore identifiers. It lowercases
+each full identifier, then creates extra terms for camelCase, acronym boundaries,
+and snake_case. English stopwords are omitted. Non-ASCII source text is still
+preserved in chunks, although this lexical tokenizer primarily targets English
+code/documentation identifiers.
+
+`build_postings()` enumerates chunks in stable order. It tokenizes original
+text, file path and context label, counts frequencies with `Counter`, and appends
+`(chunk_id, frequency)` to each term's list. A separate array stores each chunk's
+resulting token length, including its ranking metadata.
+
+`BM25.__init__()` validates k1 and b and computes average length. Empty/zero
+length corpora avoid a zero denominator. `search()` iterates distinct query
+terms, skips unknown terms, computes IDF, and adds each posting's saturated,
+length-normalized score. `nlargest()` selects top candidates; a negative chunk
+ID in the tie key makes lower IDs win equal scores.
+
+## `indexing.py`: incremental ingestion
+
+`list_files()` uses `os.walk`, sorts directory/file names, prunes environment
+and cache directories, and avoids symlinks. Only the configured text extensions
+are accepted. Generated index output is not recursively ingested.
+
+`all_chunks()` flattens the ordered file mapping in the same order used when
+building postings; row IDs therefore retain their meaning after JSON loading.
+
+`create_index()`:
+
+1. Validates character limit/overlap and locates the dedicated corpus.
+2. Loads the old index if incremental mode is enabled.
+3. Invalidates reuse when corpus prefix, schema/tokenizer version or chunk
+   configuration differs.
+4. Reads each file as bytes and hashes it.
+5. Reuses a hash-identical file's chunks, otherwise decodes/chunks the file.
+6. Warns and counts unreadable/nontext files; omits deleted files naturally.
+7. Rejects an empty result before replacing a working index.
+8. Rebuilds postings and saves the index plus a duration/reuse report.
+
+Hashes cost a file read but detect edits even if timestamps or sizes are unchanged.
+The chunk cache is incremental; the postings rebuild is deliberately global.
+
+## `retrieval.py`: reusable search service
+
+`Retriever.__init__()` validates the retrieval mode, loads the Pydantic index,
+checks schema/tokenizer versions, verifies posting IDs and initializes BM25.
+Semantic loading is optional. A 256-entry `OrderedDict` implements LRU caching.
+
+`_load_semantic()` checks that the saved vector metadata matches the lexical
