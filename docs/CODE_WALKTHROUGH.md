@@ -118,3 +118,53 @@ checks schema/tokenizer versions, verifies posting IDs and initializes BM25.
 Semantic loading is optional. A 256-entry `OrderedDict` implements LRU caching.
 
 `_load_semantic()` checks that the saved vector metadata matches the lexical
+index hash. It loads non-pickled vectors, checks shape/finiteness, and loads the
+CPU encoder once.
+
+`search_chunks()` rejects invalid k, returns early for empty input, caps results
+to corpus size, and checks the query cache. On a miss it requests a candidate
+pool from BM25 and optionally semantic search. Hybrid mode fuses the two lists.
+It caches final IDs, evicts the oldest entry if necessary, and returns deep
+copies so callers cannot modify the stored evidence. `search()` converts these
+chunks to minimal source locations.
+
+## `generation.py`: evidence-grounded local generation
+
+`Generator.__init__()` validates context/output budgets and device, but keeps
+model/tokenizer empty. `_load()` imports the heavyweight stack only when needed,
+loads Qwen in CPU float32 by default, enters evaluation mode, and checks the
+model's maximum positional capacity.
+
+`_evidence()` deduplicates file reads within one question, verifies each path is
+indexed, compares its current SHA-256 with the index, checks the requested range,
+and slices the decoded original file. A changed file causes failure before a
+model call, preserving the meaning of source locations.
+
+`_prompt()` builds system/user messages and applies the Qwen chat template with
+thinking disabled. `_fits()` tokenizes that complete string without adding extra
+special tokens and reserves the configured number of output tokens.
+
+`answer()` abstains immediately if query/evidence is empty. Otherwise it verifies
+evidence, loads the model, checks the question alone fits, and greedily includes
+whole passages that fit. Each included passage gets its own numbered label.
+Inference uses `torch.inference_mode()` and deterministic greedy decoding. The
+input token prefix is removed before decoding; only generated answer text is
+returned. Empty model output is reported explicitly. The final source list
+contains only the evidence passed to the model, in citation-label order.
+
+## `evaluation.py`: inspectable local scoring
+
+`span_iou()` immediately returns zero for different file paths. For the same file
+it computes intersection and union of half-open character intervals. Touching
+intervals with no shared characters have zero overlap.
+
+`evaluate_results()` checks IDs, rejects invalid retrieved spans and unknown
+prediction IDs, then processes every reference question. Unanswered/no-source
+rows are counted as exclusions. Missing predictions have an empty retrieved
+list. For each expected source, `any()` determines whether one top-k result
+passes the IoU threshold. The function averages question recalls, giving every
+evaluated question equal weight. An entirely unscorable dataset is an error.
+
+## `cli.py` and `__main__.py`: expose the pipeline
+
+Each public `CLI` method corresponds to one required or bonus command. Single

@@ -68,3 +68,20 @@ neighbor system.
 
 The question and system instructions must fit before evidence is considered.
 Each candidate passage is added only if the whole chat-templated prompt plus
+reserved output tokens fits. Oversized candidates are skipped, allowing later,
+shorter evidence to fit. Generation returns only included locations; the original
+search JSON is the authoritative retrieval result for recall measurement.
+
+The prompt asks for citations and abstention. It reduces hallucination risk but
+does not mechanically prove entailment or validate every generated citation.
+Greedy decoding favors repeatability; the Qwen card also provides sampled
+settings, which can be explored separately. Thinking is disabled to spend the
+small model's output budget on its answer.
+
+## Error boundaries
+
+Pydantic errors, bad inputs, missing files, and model failures propagate to one
+CLI boundary, which prints an error and exits nonzero without a traceback.
+Unexpected exceptions are not silently turned into success. The HTTP boundary
+returns JSON errors. Library functions remain directly testable and raise
+exceptions normally. `KeyboardInterrupt` exits the CLI with status 130.

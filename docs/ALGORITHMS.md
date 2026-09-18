@@ -83,3 +83,37 @@ For a configured 8192-token context and 384 new tokens:
 ```text
 full encoded prompt length <= 8192 - 384 = 7808
 ```
+
+The implementation tests the fully rendered chat prompt each time it considers
+a passage. It does not estimate using a characters-per-token ratio. If a passage
+does not fit, later shorter passages can still be tried. Source labels are
+assigned only when included, so `[1]` always corresponds to output source 0.
+
+## Cosine similarity and hybrid fusion
+
+After normalization, two vectors u and v have unit Euclidean norm. Their dot
+product equals cosine similarity. The optional encoder embeds chunk text plus
+path/context metadata; the same encoder handles queries.
+
+Lexical and semantic scores have different ranges. Reciprocal-rank fusion uses
+position rather than raw score:
+
+```text
+RRF(chunk) = sum across result lists of 1 / (60 + one_based_rank)
+```
+
+A chunk second in both rankings gets `2/62 ≈ 0.032258`. A chunk first in only
+one ranking gets `1/61 ≈ 0.016393`. Agreement can outweigh one excellent position.
+This is a heuristic to evaluate, not a proof that hybrid recall will increase.
+
+## Caching and invalidation
+
+The query LRU key contains the original query, effective k and retrieval mode.
+A hit is promoted to most recently used; the least recently used entry is evicted
+after 256 entries. Cached values are chunk IDs. Callers receive copied chunks.
+
+Incremental indexing uses file SHA-256 plus chunking/schema configuration. The
+semantic metadata hashes the complete lexical index; changing lexical rows
+requires rebuilding vectors. Running services use immutable index snapshots
+until restarted. These are three different caches with different invalidation
+rules; do not confuse them.
