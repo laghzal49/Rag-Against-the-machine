@@ -33,3 +33,38 @@ the supplied Linux lock configuration intentionally uses CPU PyTorch.
       "retrieved_sources": [
         {
           "file_path": "data/raw/demo/cache.md",
+          "first_character_index": 0,
+          "last_character_index": 120
+        }
+      ]
+    }
+  ],
+  "k": 5
+}
+```
+
+The example illustrates the schema, not a source in the supplied official
+corpus. Answer output adds `answer` inside each question entry. Source ranges
+are half-open: `[first_character_index, last_character_index)`.
+
+## Degenerate inputs
+
+| Input | Behavior |
+| --- | --- |
+| Empty/whitespace query | Empty retrieved list; answer explicitly abstains |
+| Query with no known BM25 terms | Empty retrieved list |
+| Nonsense with a known identifier | May return matching sources; semantics are not guaranteed |
+| `k=0` | Valid empty retrieved list |
+| Negative/invalid `k` | Nonzero error without traceback |
+| `k` greater than corpus size | Up to the available matching chunks |
+| Missing/corrupt index or JSON | Nonzero error without fabricated output |
+| Empty corpus | Error; keeps previous index |
+| Empty question dataset | Valid empty batch output |
+| Duplicate question IDs | Rejected in batch/evaluation commands |
+| No ground-truth sources for evaluation | Error; no meaningless recall value |
+| Changed corpus during generation | Error asking to re-index and search again |
+| Missing weights in offline mode | Clear failure; no substitute model or fake answer |
+
+Evaluation ignores unanswered/no-source references with an explicit count,
+counts missing predictions as zero, and rejects unknown/duplicate prediction IDs.
+A reference span may exceed 2000 characters; a retrieved span may not.
