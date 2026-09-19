@@ -23,3 +23,25 @@
 | HTTP port occupied | Another local process uses it | Choose another `--port` |
 | HTTP requests wait | Serial service or model loading | Wait for current request or use the CLI for a single job |
 | Empty evaluation dataset error | No answered rows with sources | Supply the reference `AnsweredQuestions` dataset |
+| Duplicate/unknown IDs | Mismatched datasets or edited JSON | Restore original IDs and pair matching dataset files |
+
+## A structured debugging sequence
+
+Check file ingestion first, then chunk spans, then retrieval ranking, then model
+prompt content, then final wording. A generation prompt cannot recover a file
+that was never indexed. A good BM25 score does not guarantee that the passage
+answers the actual question. Print and read the evidence before adjusting code.
+
+## Data and source integrity
+
+Do not normalize line endings in the corpus after indexing. Do not rename the
+corpus wrapper directory for convenience. Do not prepend metadata to source
+text. Do not use byte positions as character offsets. These changes can leave
+human-readable text intact while breaking the evaluator's location matching.
+
+## Recovery
+
+An indexing failure keeps a previous index if no usable chunks were produced.
+For a corrupt previous index, explicitly rebuild with `--incremental=False`.
+After successful rebuilding, regenerate search results and semantic vectors,
+and restart a running HTTP service. Avoid simultaneous writers to the same index.

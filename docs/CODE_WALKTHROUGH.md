@@ -168,3 +168,46 @@ evaluated question equal weight. An entirely unscorable dataset is an error.
 ## `cli.py` and `__main__.py`: expose the pipeline
 
 Each public `CLI` method corresponds to one required or bonus command. Single
+commands create a question ID, save a validated envelope and print it. Batch
+commands preserve input IDs/filenames and accept caller-selected directories.
+`answer_dataset()` consumes the supplied retrieval results without reranking.
+`evaluate()` uses the local metric only; no school executable is called.
+
+`main()` passes a `CLI()` instance to Python Fire. Fire turns typed method
+parameters into command options. The outer exception boundary prints a concise
+error and exits nonzero. Catching broadly here is intentional; lower-level
+functions still raise errors so tests can inspect them.
+
+## `semantic.py`: optional similarity search
+
+`fingerprint()` hashes the index incrementally in blocks. `embedding_model()`
+loads Sentence Transformers only when available; otherwise it tells the user
+which extra to install. `build_semantic()` encodes ordered chunks on CPU,
+normalizes vectors, verifies the index did not change during encoding, and saves
+vectors/metadata. Semantic and lexical index creation must not run concurrently.
+
+`SemanticIndex.search()` embeds the query, computes a dot product against all
+normalized vectors, and sorts scores. `reciprocal_rank_fusion()` adds a small
+rank-based contribution per list; this avoids treating incomparable raw scores
+as the same units.
+
+## `http_api.py`: serial local requests
+
+`QueryRequest` validates strict query/k types and bounds. `make_handler()`
+returns a handler class closed over the persistent retriever/generator.
+`_send()` writes UTF-8 JSON with an explicit byte length and handles disconnected
+clients. GET exposes health; POST handles search and answer only. Bad request
+bodies become JSON errors. A 64 KiB body limit and read timeout bound parsing.
+
+`serve()` restricts binding to loopback, validates the port, and runs `HTTPServer`
+in a context manager. It handles one request at a time, which avoids model/cache
+thread races. Restart the service after changing its index snapshot.
+
+## Root configuration
+
+`pyproject.toml` declares Python compatibility, dependencies, optional semantic
+packages, the development group and checker settings. `uv.lock` freezes the
+resolved graph. `.flake8` excludes generated/corpus/environment content.
+`.gitignore` keeps large data, caches and outputs out of Git. The Makefile wraps
+installation, execution, debugging, cleanup, and the exact mandatory
+lint commands, plus stricter checking.

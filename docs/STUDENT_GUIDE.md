@@ -108,3 +108,56 @@ count a reference twice. Missing predictions count as zero.
 2. Loads the tokenizer and model once.
 3. Creates a system prompt asking for grounded, cited answers.
 4. Counts the full templated prompt and reserves generated-output tokens.
+5. Adds complete passages that fit; skips ones that do not.
+6. Generates only new tokens, decodes them, and creates a Pydantic output.
+
+Why not truncate the whole prompt blindly? You could remove the question or
+source labels and silently misrepresent what the model read. Why reserve output
+tokens? Input plus output must fit the model's context window. Why not trust
+citations automatically? A language model can invent or misapply a citation.
+
+## 8. Understand the bonuses
+
+Embeddings represent text as numerical vectors; normalized-vector dot product
+is cosine similarity. The optional index uses a CPU encoder. Hybrid retrieval
+combines ranked lists with reciprocal-rank fusion, not by adding unrelated raw
+BM25 and cosine scales.
+
+Incremental indexing compares hashes, reuses unchanged chunks, handles deleted
+files, and rebuilds global postings. In-process caching holds the index and a
+limited LRU query cache. The HTTP server benefits because the process remains
+alive. Running a new CLI command does not preserve its previous Python memory.
+
+## 9. Common defense questions
+
+| Question | Answer you should be able to demonstrate |
+| --- | --- |
+| Why Pydantic? | Validate stage boundaries, IDs, ranges and JSON shape |
+| Why 2000 chars? | Subject's hard source-length limit; not the model token limit |
+| Why no fabricated answer on a model error? | A valid-looking answer would conceal a failed generation stage |
+| Why JSON instead of pickle? | Inspectable, portable, non-executable data |
+| Why does a changed index invalidate vectors? | Vector rows refer to exact chunk IDs/order |
+| Why does BM25 fail on some paraphrases? | Lexical overlap is required |
+| Why is the official recall still unknown? | The reference attachments were not available for measurement |
+| What if the corpus changes while serving? | Restart/reload the service after re-indexing; generation rejects changed files |
+
+## 10. Small recode exercises
+
+1. Change the default k from 5 to 3 consistently and test both envelopes.
+2. Add a text extension to `EXTENSIONS`; demonstrate it on a temporary corpus.
+3. Add a configurable cache limit; explain LRU eviction.
+4. Print recall@1, @3 and @5 by reusing `evaluate_results`.
+5. Change BM25 b and explain the score changes with the hand example.
+6. Add a maximum number of evidence passages without violating token limits.
+7. Add a `/stats` endpoint returning only file/chunk counts.
+
+## بالدارجة: شنو خاصك تكون فاهم قبل الديفونس؟
+
+هاد المشروع كيقلب أولاً على المقاطع اللي عندها علاقة بالسؤال، ومن بعد كيعطيها
+لـ Qwen باش يجاوب. `BM25` مسؤول على البحث، و`Qwen` مسؤول على صياغة الجواب.
+إلا البحث ما جابش المعلومة الصحيحة، تبديل الـ prompt بوحدو ما غاديش يصلح المشكل.
+
+خاصك تقدر تشرح علاش كنحتافظو بالـ `file_path` كيف ما هو، وعلاش الـ offsets
+محسوبين بالحروف ماشي بالـ bytes. وخاصك تحسب مثال صغير ديال `BM25` و`recall@5`
+بيدك، وتجرب تبدل شي parameter وتشوف النتيجة. قرا الكود ملف بملف، جرّب الأوامر،
+ودير مراجعة مع شي peer. النتائج الرسمية خاصها الـ corpus والـ datasets ديال المدرسة.
