@@ -1,4 +1,12 @@
+.venv/
+data/
+vllm*/
 __pycache__/
 *.py[cod]
-*$py.class
-.venv/
+.mypy_cache/
+.pytest_cache/
+demo/index.pkl
+evaluations/
+exams/
+*.zip
+!.gitkeep
