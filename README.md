@@ -43,7 +43,7 @@ flowchart LR
 
 ```bash
 git clone https://github.com/laghzal49/Rag-Against-the-machine.git
-cd rag-v2
+cd Rag-Against-the-machine
 uv sync
 ```
 
