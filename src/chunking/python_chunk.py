@@ -1,3 +1,5 @@
+from collections.abc import Iterable, Iterator
+
 import tree_sitter_python as ts_python
 from tree_sitter import Language, Parser, Node
 from .file_chunk import chunk_text
@@ -7,22 +9,21 @@ PYTHON_LANGUAGE = Language(ts_python.language())
 PYTHON_PARSER = Parser(PYTHON_LANGUAGE)
 
 
-def _give_byte_to_len(raw: bytes, node: Node) -> tuple[int, int]:
-    """Convert a Tree-sitter node's byte range to character offsets.
-
-    Args:
-        raw: Complete UTF-8 encoded source parsed by Tree-sitter.
-        node: Syntax node whose byte offsets refer to raw.
-
-    Returns:
-        The inclusive start and exclusive end in Unicode characters.
-
-    Raises:
-        UnicodeDecodeError: If a decoded prefix is not valid UTF-8.
-    """
-    start = raw[: node.start_byte].decode("utf-8")
-    end = raw[: node.end_byte].decode("utf-8")
-    return len(start), len(end)
+def _character_spans(
+    raw: bytes, nodes: Iterable[Node]
+) -> Iterator[tuple[int, int]]:
+    """Translate ordered, nonoverlapping sibling spans in one UTF-8 pass."""
+    byte_cursor = 0
+    char_cursor = 0
+    for node in nodes:
+        start = char_cursor + len(
+            raw[byte_cursor:node.start_byte].decode("utf-8")
+        )
+        end = start + len(
+            raw[node.start_byte:node.end_byte].decode("utf-8")
+        )
+        yield start, end
+        byte_cursor, char_cursor = node.end_byte, end
 
 
 def chunk_python_file(
@@ -52,8 +53,7 @@ def chunk_python_file(
     chunks = []
     starts: list[int] = []
     prev_end = 0
-    for node in root.named_children:
-        start, end = _give_byte_to_len(raw, node)
+    for start, end in _character_spans(raw, root.named_children):
         starts.append(start)
         group_start = starts[0]
         if end - group_start > max_chunk_size and prev_end - group_start > 0:

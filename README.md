@@ -147,6 +147,12 @@ src/
 
 Run `uv run python -m src --help` for the command list. The `Makefile` also provides `install`, `run`, `debug`, `lint`, and `clean` tasks.
 
+## Regression tests
+
+`uv run python -m unittest discover -s tests` checks Unicode and CRLF source
+offsets, Python chunk size bounds, and Markdown window overlap. These checks
+do not download model weights or the vLLM corpus.
+
 ## Design trade-offs & limitations
 
 - **Lexical, not semantic retrieval:** BM25 is fast and debuggable, but paraphrases without overlapping terms can be missed.
